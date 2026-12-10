@@ -10,6 +10,10 @@ const OWNER = "0x1111111111111111111111111111111111111111";
 const TOKEN_ADDR = "0x2222222222222222222222222222222222222222";
 const TOKEN_ID = `${CHAIN}-${TOKEN_ADDR}`;
 const ONE_E18 = 10n ** 18n;
+// envio 3.19+ simulate requires 32-byte transaction hashes.
+const TX_DEAD = `0x${"de".repeat(32)}`;
+const TX_A = `0x${"aa".repeat(32)}`;
+const TX_B = `0x${"bb".repeat(32)}`;
 
 function seedToken(indexer: ReturnType<typeof createTestIndexer>) {
   indexer.Token.set({
@@ -39,7 +43,7 @@ describe("DolomiteMargin balance updates", () => {
             {
               contract: "DolomiteMargin",
               event: "LogDeposit",
-              transaction: { hash: "0xdead" },
+              transaction: { hash: TX_DEAD },
               params: {
                 accountOwner: OWNER,
                 accountNumber: 0n,
@@ -75,7 +79,7 @@ describe("DolomiteMargin balance updates", () => {
             {
               contract: "DolomiteMargin",
               event: "LogDeposit",
-              transaction: { hash: "0xaaaa" },
+              transaction: { hash: TX_A },
               params: {
                 accountOwner: OWNER,
                 accountNumber: 0n,
@@ -87,7 +91,9 @@ describe("DolomiteMargin balance updates", () => {
             {
               contract: "DolomiteMargin",
               event: "LogWithdraw",
-              transaction: { hash: "0xbbbb" },
+              // Next block: since 3.19 two transactions cannot share one block's tx index.
+              block: { number: 22753941 },
+              transaction: { hash: TX_B },
               params: {
                 accountOwner: OWNER,
                 accountNumber: 0n,
@@ -110,10 +116,10 @@ describe("DolomiteMargin balance updates", () => {
     expect(account.supplyTokens).toEqual([]);
     expect(account.hasSupplyValue).toBe(false);
     // Both transactions should be recorded as TokenValueUpdate rows on the token value.
-    const update1 = await indexer.TokenValueUpdate.getOrThrow(`${tv.id}-${CHAIN}-0xaaaa`);
-    const update2 = await indexer.TokenValueUpdate.getOrThrow(`${tv.id}-${CHAIN}-0xbbbb`);
-    expect(update1.transaction_id).toEqual(`${CHAIN}-0xaaaa`);
-    expect(update2.transaction_id).toEqual(`${CHAIN}-0xbbbb`);
+    const update1 = await indexer.TokenValueUpdate.getOrThrow(`${tv.id}-${CHAIN}-${TX_A}`);
+    const update2 = await indexer.TokenValueUpdate.getOrThrow(`${tv.id}-${CHAIN}-${TX_B}`);
+    expect(update1.transaction_id).toEqual(`${CHAIN}-${TX_A}`);
+    expect(update2.transaction_id).toEqual(`${CHAIN}-${TX_B}`);
   });
 });
 
